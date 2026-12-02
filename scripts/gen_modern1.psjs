@@ -7,6 +7,10 @@
 // Run with run_uxp.ps1, which replaces the placeholder below with the
 // repository path. Results are written to scripts/gen_modern1.result.json.
 const BASE = "__PSD_ZOO_BASE__"; // e.g. "C:/path/to/psd-zoo/"
+// Optional filter set by run_uxp.ps1 -Only, e.g. "fill/gradient_interp_smooth" or "text/list_*"
+const ONLY = "__PSD_ZOO_ONLY__";
+const onlyPattern = ONLY && ONLY.indexOf("PSD_ZOO_ONLY") < 0
+    ? new RegExp("^" + ONLY.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$") : null;
 
 const { app, action, constants } = require("photoshop");
 const lfs = require("uxp").storage.localFileSystem;
@@ -48,6 +52,7 @@ async function save(name, format) {
 }
 // Each test case: build the document, return optional notes; the file is saved only on success.
 async function testCase(name, build, format) {
+    if (onlyPattern && !onlyPattern.test(name)) return;
     try {
         const note = await build();
         await save(name, format);

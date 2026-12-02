@@ -4,29 +4,29 @@ A comprehensive collection of PSD (Adobe Photoshop) test files covering a wide r
 
 ## Overview
 
-371 PSD/PSB files organized into 20 categories:
+445 PSD/PSB files organized into 20 categories:
 
 | Directory | Description | Files |
 |-----------|-------------|-------|
-| [adjustment/](adjustment/) | Adjustment layers | 26 |
+| [adjustment/](adjustment/) | Adjustment layers | 41 |
 | [bevel/](bevel/) | Bevel & Emboss layer effects | 8 |
 | [blend_mode/](blend_mode/) | Layer blend modes | 28 |
 | [canvas/](canvas/) | Canvas sizes, orientations, and backgrounds | 15 |
 | [channel/](channel/) | Alpha and spot color channels | 4 |
 | [color_mode/](color_mode/) | Color modes and bit depths | 16 |
-| [document/](document/) | Document properties (resolution, guides, ICC profiles, artboards, frames, etc.) | 24 |
-| [effect/](effect/) | Layer effects (shadows, glows, strokes, overlays, contours) | 29 |
-| [fill/](fill/) | Fill and gradient layers | 21 |
+| [document/](document/) | Document properties (resolution, guides, ICC profiles, artboards, frames, etc.) | 34 |
+| [effect/](effect/) | Layer effects (shadows, glows, strokes, overlays, contours) | 37 |
+| [fill/](fill/) | Fill and gradient layers | 34 |
 | [filter/](filter/) | Filter effects | 9 |
 | [group/](group/) | Layer groups, nesting, and group effects | 17 |
 | [layer/](layer/) | Layer properties (opacity, fill opacity, blend-if, etc.) | 44 |
 | [layer_comp/](layer_comp/) | Layer compositions | 5 |
 | [mask/](mask/) | Layer masks, vector masks, compound masks | 18 |
 | [misc/](misc/) | Miscellaneous test files | 3 |
-| [psb/](psb/) | Large Document Format (PSB) files | 7 |
-| [shape/](shape/) | Shape layers, paths, and path operations | 15 |
+| [psb/](psb/) | Large Document Format (PSB) files | 19 |
+| [shape/](shape/) | Shape layers, paths, and path operations | 20 |
 | [smart/](smart/) | Smart objects, smart filters, and filter blend | 9 |
-| [text/](text/) | Text layers and formatting | 56 |
+| [text/](text/) | Text layers and formatting | 67 |
 | [text_warp/](text_warp/) | Text warp styles | 17 |
 
 The counts above are the files currently in the repository. The `gen_desc*.jsx` scripts describe about 120 further cases whose output has not been generated and committed yet.
@@ -48,7 +48,7 @@ The counts above are the files currently in the repository. The `gen_desc*.jsx` 
 - **Channels**: Alpha channels, spot color channels, saved selections
 - **Canvas**: Various sizes (1x1 to 4000x4000), resolutions (72-600 DPI), orientations
 - **Gradients**: Linear, Radial, Angle, Reflected, Diamond, 10-stop spectral, reverse/dither, offset position, transparency stops, custom scale, noise gradients (ClNs: RGB/HSB/Lab), HSBC/Lab color stops
-- **Modern Photoshop features** (generated with UXP): gradient interpolation methods (perceptual, linear, classic, smooth, stripes) in fill layers, gradient map, gradient overlay and gradient stroke; Clarity & Dehaze and Grain adjustment layers (Photoshop 2026); Color Lookup; bulleted, numbered, alphabetic and roman lists with nested tiers; frame layers (rectangle/ellipse); multiple artboards; PSB files including a 40000 px wide document that exceeds the PSD size limit
+- **Modern Photoshop features** (generated with UXP): gradient interpolation methods (perceptual, linear, classic, smooth, stripes) in fill layers, gradient map, gradient overlay and gradient stroke; Clarity & Dehaze and Grain adjustment layers (Photoshop 2026) with parameter variations, clipping and blending; Color Lookup; pattern fill angle in fill layers, shapes and effects; bulleted, numbered, alphabetic and roman lists with nested tiers; lists in paragraph boxes; frame layers (rectangle/ellipse); multiple artboards and artboard background types; PSB files in RGB/CMYK/Lab/Grayscale and 8/16/32-bit, including 40000 px wide and tall documents that exceed the PSD size limit
 - **Other**: Layer comps (visibility/position/appearance), guides, color tags, clipping masks (multi-layer), linked/embedded smart objects, artboards, ICC profiles (sRGB, Adobe RGB, ProPhoto RGB), blend-if (split/feathered), fill opacity, knockout (deep/shallow), layer transforms, group effects, pass-through vs normal group blend, advanced blending (blend interior, blend clipped, transparency shapes layer, layer mask hides effects), Grayscale/CMYK/Lab documents with effects
 
 ## Fonts

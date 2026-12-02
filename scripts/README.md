@@ -32,11 +32,26 @@ powershell -ExecutionPolicy Bypass -File run_uxp.ps1 -Script gen_modern1.psjs
 
 `run_uxp.ps1` substitutes the repository path into a temporary copy of the script, opens it in Photoshop, and waits for `<script>.result.json`, which lists every case as ok or failed.
 
+### Running a single case
+
+Every case is one `testCase("<dir>/<name>", ...)` block that builds one document and saves one file. Use `-Only` to regenerate just one of them, or a group with a `*` wildcard; other files are left untouched. For single-case runs the runner also prints what Photoshop reports back for the created layer.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File run_uxp.ps1 -Script gen_modern1.psjs -Only fill/gradient_interp_smooth
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File run_uxp.ps1 -Script gen_modern2.psjs -Only 'text/list_*'
+```
+
+Regenerated files are not byte-identical to the previous ones (Photoshop embeds timestamps and generated IDs), so compare parsed content rather than file hashes.
+
 Photoshop asks for confirmation each time a script file is opened from outside. To run unattended, add the line `WarnRunningScripts 0` to `PSUserConfig.txt` in the Photoshop settings folder (`%APPDATA%\Adobe\Adobe Photoshop 2026\Adobe Photoshop 2026 Settings`) and restart Photoshop. Note that this disables the warning for every script file opened that way.
 
 | Script | Description |
 |--------|-------------|
 | `gen_modern1.psjs` | Gradient interpolation methods, Clarity & Dehaze, Grain, Color Lookup, lists, frames, multiple artboards, PSB files |
+| `gen_modern2.psjs` | Clarity/Dehaze/Grain parameters, pattern fill angle, interpolation in shapes and effects, list variations, artboard backgrounds, more PSB documents |
 | `run_uxp.ps1` | PowerShell runner for UXP scripts |
 
 ## Scripts

@@ -1,0 +1,475 @@
+// gen_modern2.psjs - Modern Photoshop features (UXP / batchPlay), part 2:
+//   Clarity & Dehaze and Grain parameter variations, pattern fill angle,
+//   gradient interpolation combined with other gradient options and shapes,
+//   effects with interpolation / pattern angle, list variations,
+//   artboard backgrounds, and more PSB documents (CMYK, Lab, 32-bit, tall, ...).
+//
+// Run with run_uxp.ps1, which replaces the placeholder below with the
+// repository path. Results are written to scripts/gen_modern2.result.json.
+const BASE = "__PSD_ZOO_BASE__"; // e.g. "C:/path/to/psd-zoo/"
+// Optional filter set by run_uxp.ps1 -Only, e.g. "fill/gradient_interp_smooth" or "text/list_*"
+const ONLY = "__PSD_ZOO_ONLY__";
+const onlyPattern = ONLY && ONLY.indexOf("PSD_ZOO_ONLY") < 0
+    ? new RegExp("^" + ONLY.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$") : null;
+
+const { app, action, constants } = require("photoshop");
+const lfs = require("uxp").storage.localFileSystem;
+const fs = require("fs");
+
+const results = {};
+let ok = 0, fail = 0;
+const RESULT = "file:" + BASE + "scripts/gen_modern2.result.json";
+const flush = (done) => fs.writeFile(RESULT, JSON.stringify({ done: !!done, ok, fail, results }, null, 1), { encoding: "utf-8" });
+
+// ---------- helpers ----------
+const NO = { dialogOptions: "dontDisplay" };
+const TARGET = [{ _ref: "layer", _enum: "ordinal", _value: "targetEnum" }];
+const px = (v) => ({ _unit: "pixelsUnit", _value: v });
+const pc = (v) => ({ _unit: "percentUnit", _value: v });
+const ang = (v) => ({ _unit: "angleUnit", _value: v });
+const rgb = (r, g, b) => ({ _obj: "RGBColor", red: r, grain: g, blue: b }); // "grain" is Photoshop's key for green
+const en = (type, value) => ({ _enum: type, _value: value });
+
+async function play(cmd) {
+    const r = await action.batchPlay([Object.assign({ _options: NO }, cmd)], {});
+    if (r && r[0] && r[0]._obj === "error") throw new Error("batchPlay " + cmd._obj + " failed: " + (r[0].message || r[0].result));
+    return r[0];
+}
+async function getLayer() { return (await action.batchPlay([{ _obj: "get", _target: TARGET }], {}))[0]; }
+async function newDoc(w, h, opts) {
+    // depth must be explicit: Photoshop otherwise reuses the depth of the previous new document
+    return await app.createDocument(Object.assign({ width: w || 200, height: h || 200, resolution: 72, depth: 8,
+        mode: constants.NewDocumentMode.RGB, fill: constants.DocumentFill.WHITE, name: "tmp" }, opts || {}));
+}
+async function closeAll() {
+    while (app.documents.length) { try { await app.activeDocument.closeWithoutSaving(); } catch (e) { break; } }
+}
+async function save(name, format) {
+    const ext = format === "largeDocumentFormat" ? ".psb" : ".psd";
+    const entry = await lfs.createEntryWithUrl("file:" + BASE + name + ext, { overwrite: true });
+    await play({ _obj: "save", as: { _obj: format || "photoshop35Format", maximizeCompatibility: true },
+        in: { _path: lfs.createSessionToken(entry), _kind: "local" }, copy: true, lowerCase: true });
+}
+// Each test case: build the document, return optional notes; the file is saved only on success.
+async function testCase(name, build, format) {
+    if (onlyPattern && !onlyPattern.test(name)) return;
+    try {
+        const note = await build();
+        await save(name, format);
+        results[name] = note === undefined ? "ok" : { ok: true, note };
+        ok++;
+    } catch (e) {
+        results[name] = "FAIL: " + (e && e.message ? e.message : e);
+        fail++;
+    }
+    await closeAll();
+    await flush(false);
+}
+
+const stop = (color, location, midpoint) => ({ _obj: "colorStop", color, type: en("colorStopType", "userStop"), location, midpoint: midpoint || 50 });
+const alpha = (opacity, location) => ({ _obj: "transferSpec", opacity: pc(opacity), location, midpoint: 50 });
+function gradient(name, colors, transparency) {
+    return { _obj: "gradientClassEvent", name, gradientForm: en("gradientForm", "customStops"), interfaceIconFrameDimmed: 4096,
+        colors, transparency: transparency || [alpha(100, 0), alpha(100, 4096)] };
+}
+const RED_BLUE = () => gradient("Red Blue", [stop(rgb(255, 0, 0), 0), stop(rgb(0, 0, 255), 4096)]);
+const GRAY = () => gradient("Gray", [stop(rgb(40, 40, 40), 0), stop(rgb(220, 220, 220), 4096)]);
+const interp = (m) => en("gradientInterpolationMethodType", m);
+const gradientLayer = (method, type, grad, angle, extra) => Object.assign({ _obj: "gradientLayer", gradientsInterpolationMethod: interp(method),
+    angle: ang(angle || 0), type: en("gradientType", type || "linear"), gradient: grad || RED_BLUE() }, extra || {});
+const makeFill = (type) => play({ _obj: "make", _target: [{ _ref: "contentLayer" }], using: { _obj: "contentLayer", type } });
+const makeGradientFill = (method, type, grad, angle, extra) => makeFill(gradientLayer(method, type, grad, angle, extra));
+const makeShape = (type, shape, extra) => play({ _obj: "make", _target: [{ _ref: "contentLayer" }],
+    using: Object.assign({ _obj: "contentLayer", type, shape }, extra || {}) });
+const solid = (r, g, b) => ({ _obj: "solidColorLayer", color: rgb(r, g, b) });
+const rect = (l, t, r, b) => ({ _obj: "rectangle", unitValueQuadVersion: 1, top: px(t), left: px(l), bottom: px(b), right: px(r) });
+const ellipse = (l, t, r, b) => ({ _obj: "ellipse", unitValueQuadVersion: 1, top: px(t), left: px(l), bottom: px(b), right: px(r) });
+const makeAdjustment = (type) => play({ _obj: "make", _target: [{ _ref: "adjustmentLayer" }], using: { _obj: "adjustmentLayer", type } });
+const setAdjustment = (to) => play({ _obj: "set", _target: [{ _ref: "adjustmentLayer", _enum: "ordinal", _value: "targetEnum" }], to });
+const setEffects = (fx) => play({ _obj: "set", _target: [{ _ref: "property", _property: "layerEffects" }, TARGET[0]],
+    to: Object.assign({ _obj: "layerEffects", scale: pc(100) }, fx) });
+const setLayer = (props) => play({ _obj: "set", _target: TARGET, to: Object.assign({ _obj: "layer" }, props) });
+const rename = (name) => setLayer({ name });
+const clip = () => play({ _obj: "groupEvent", _target: TARGET });
+const adjNote = async () => (await getLayer()).adjustment[0];
+
+async function clarity(c, d) { await makeAdjustment({ _obj: "clarity" }); await setAdjustment({ _obj: "clarity", clarity: c, dehaze: d }); }
+async function grain(amount, size, roughness, seed) {
+    await makeAdjustment({ _obj: "grainAdjustment" });
+    await setAdjustment({ _obj: "grainAdjustment", grainAmount: amount, grainSize: size, grainRoughness: roughness, grainSeed: seed });
+}
+// A photo-like base so tonal adjustments have something to act on
+async function tonalBase() {
+    await makeGradientFill("classic", "radial", GRAY());
+    await makeShape(solid(200, 60, 40), ellipse(60, 60, 140, 140));
+}
+
+// paragraphs: [{ text, list, tier, color, font }]
+function makeText(paragraphs, x, y, size, box) {
+    const text = paragraphs.map((p) => p.text).join("\r");
+    let pos = 0;
+    const pr = [], sr = [];
+    paragraphs.forEach((p, i) => {
+        const from = pos; pos += p.text.length + (i < paragraphs.length - 1 ? 1 : 0);
+        const style = { _obj: "paragraphStyle" };
+        if (p.list) {
+            style.listStyle = { _obj: "listStyleDetails", listStylePredefinedTag: en("listStylePredefinedTag", p.list) };
+            style.listTier = p.tier || 0;
+        }
+        if (p.align) style.align = en("alignmentType", p.align);
+        pr.push({ _obj: "paragraphStyleRange", from, to: pos, paragraphStyle: style });
+        sr.push({ _obj: "textStyleRange", from, to: pos, textStyle: { _obj: "textStyle",
+            fontPostScriptName: p.font || "Roboto-Regular", size: px(size || 24), color: p.color || rgb(0, 0, 0) } });
+    });
+    const layer = { _obj: "textLayer", textKey: text, textClickPoint: { _obj: "paint", horizontal: pc(x), vertical: pc(y) },
+        textStyleRange: sr, paragraphStyleRange: pr };
+    if (box) layer.textShape = [{ _obj: "textShape", char: en("char", "box"), orientation: en("orientation", "horizontal"),
+        bounds: { _obj: "rectangle", top: 0, left: 0, bottom: box[1], right: box[0] } }];
+    return play({ _obj: "make", _target: [{ _ref: "textLayer" }], using: layer });
+}
+async function listNote() {
+    const l = await getLayer();
+    return l.textKey.textShape[0].char._value + ": " + l.textKey.paragraphStyleRange.map((r) =>
+        r.paragraphStyle.listStyle.listStylePredefinedTag._value.replace(/^predefined|ListStyleTag$/g, "") + "@" + r.paragraphStyle.listTier).join(",");
+}
+const BULLET = "predefinedBulletListStyleTag", NUM = "predefinedNumericListStyleTag", ALPHA = "predefinedLowercaseAlphaListStyleTag";
+
+const makeArtboard = (name, l, t, r, b) => play({ _obj: "make", _target: [{ _ref: "artboardSection" }],
+    using: { _obj: "artboardSection", name }, artboardRect: { _obj: "classFloatRect", top: t, left: l, bottom: b, right: r } });
+// type: 1 white, 2 black, 3 transparent, 4 custom color
+const setArtboardBackground = (l, t, r, b, type, color) => play({ _obj: "editArtboardEvent", _target: TARGET, changeBackground: 1,
+    artboard: { _obj: "artboard", artboardRect: { _obj: "classFloatRect", top: t, left: l, bottom: b, right: r },
+        artboardBackgroundType: type, color: color || rgb(255, 255, 255) } });
+const makeFrame = (type, l, t, r, b) => play({ _obj: "make", _target: [{ _ref: "framedGroupSection" }], framedGroupType: type,
+    framedGroupRect: { _obj: "classFloatRect", top: t, left: l, bottom: b, right: r } });
+
+// A small two-tone pattern, registered once and removed again at the end of the run
+const PATTERN = "psd-zoo checker";
+async function definePattern() {
+    await newDoc(16, 16);
+    await makeShape(solid(220, 40, 40), rect(0, 0, 8, 8));
+    await makeShape(solid(40, 40, 220), rect(8, 8, 16, 16));
+    await play({ _obj: "set", _target: [{ _ref: "channel", _property: "selection" }], to: en("ordinal", "allEnum") });
+    await play({ _obj: "make", _target: [{ _ref: "pattern" }], name: PATTERN,
+        using: { _ref: [{ _ref: "property", _property: "selection" }, { _ref: "document", _enum: "ordinal", _value: "targetEnum" }] } });
+    await closeAll();
+}
+const patternLayer = (angle, scale) => ({ _obj: "patternLayer", scale: pc(scale || 100), angle: ang(angle), pattern: { _obj: "pattern", name: PATTERN } });
+try { await definePattern(); results["(pattern)"] = "defined"; } catch (e) { results["(pattern)"] = "FAIL: " + e.message; }
+
+// ==========================================================
+// adjustment/ — Clarity & Dehaze (clrd) and Grain (grnA) parameters
+// ==========================================================
+const clarityCases = { clarity_positive: [60, 0], clarity_negative: [-40, 0], dehaze_positive: [0, 50], dehaze_negative: [0, -30],
+    clarity_dehaze_both: [40, 20], clarity_dehaze_max: [100, 100] };
+for (const name in clarityCases) {
+    await testCase("adjustment/" + name, async () => {
+        await newDoc(); await tonalBase(); await clarity(clarityCases[name][0], clarityCases[name][1]); return await adjNote();
+    });
+}
+const grainCases = { grain_fine: [30, 10, 20, 1], grain_coarse: [80, 90, 80, 2], grain_smooth_large: [60, 80, 10, 1234], grain_max: [100, 100, 100, 3] };
+for (const name in grainCases) {
+    await testCase("adjustment/" + name, async () => {
+        await newDoc(); await tonalBase(); await grain.apply(null, grainCases[name]); return await adjNote();
+    });
+}
+await testCase("adjustment/grain_blend_overlay", async () => {
+    await newDoc(); await tonalBase(); await grain(70, 50, 50, 4);
+    await setLayer({ mode: en("blendMode", "overlay"), opacity: pc(50) });
+});
+await testCase("adjustment/grain_clipped", async () => {
+    await newDoc(); await tonalBase(); await grain(80, 40, 60, 5); await clip();
+    return (await getLayer()).group;
+});
+await testCase("adjustment/clarity_clipped", async () => {
+    await newDoc(); await tonalBase(); await clarity(80, 0); await clip();
+    return (await getLayer()).group;
+});
+await testCase("adjustment/clarity_grain_stacked", async () => {
+    await newDoc(); await tonalBase(); await clarity(50, 30); await grain(40, 30, 50, 6);
+    await makeAdjustment({ _obj: "invert" });
+});
+await testCase("adjustment/grain_hidden", async () => {
+    await newDoc(); await tonalBase(); await grain(60, 40, 40, 7);
+    await play({ _obj: "hide", _target: TARGET });
+});
+
+// ==========================================================
+// fill/ — pattern fill angle (PtFl "Angl", Photoshop 2021+) and
+//         interpolation method combined with other gradient options
+// ==========================================================
+await testCase("fill/pattern_angle_30", async () => { await newDoc(); await makeFill(patternLayer(30)); return await adjNote(); });
+await testCase("fill/pattern_angle_45_scale_50", async () => { await newDoc(); await makeFill(patternLayer(45, 50)); });
+await testCase("fill/pattern_angle_negative_scale_200", async () => { await newDoc(); await makeFill(patternLayer(-60, 200)); });
+await testCase("fill/pattern_angle_0", async () => { await newDoc(); await makeFill(patternLayer(0)); });
+for (const t of ["angle", "reflected", "diamond"]) {
+    await testCase("fill/gradient_interp_perceptual_" + t, async () => { await newDoc(); await makeGradientFill("perceptual", t); });
+}
+await testCase("fill/gradient_interp_stripes_radial", async () => {
+    await newDoc();
+    await makeGradientFill("stripes", "radial", gradient("Rings", [stop(rgb(255, 255, 255), 0), stop(rgb(255, 0, 0), 1365),
+        stop(rgb(255, 255, 255), 2730), stop(rgb(255, 0, 0), 4096)]));
+});
+await testCase("fill/gradient_interp_smooth_transparency", async () => {
+    await newDoc();
+    await makeGradientFill("smooth", "linear", gradient("Fade", [stop(rgb(0, 120, 255), 0), stop(rgb(0, 120, 255), 4096)], [alpha(100, 0), alpha(0, 4096)]), 90);
+});
+await testCase("fill/gradient_interp_linear_reverse_dither", async () => {
+    await newDoc(); await makeGradientFill("linear", "linear", null, 0, { reverse: true, dither: true });
+    return await adjNote();
+});
+await testCase("fill/gradient_interp_perceptual_scale_offset", async () => {
+    await newDoc();
+    await makeGradientFill("perceptual", "radial", null, 0, { scale: pc(50), offset: { _obj: "paint", horizontal: pc(20), vertical: pc(-15) } });
+});
+await testCase("fill/gradient_interp_classic_midpoint", async () => {
+    await newDoc();
+    await makeGradientFill("classic", "linear", gradient("Skewed", [stop(rgb(255, 255, 0), 0, 20), stop(rgb(0, 80, 160), 4096)]));
+});
+await testCase("fill/gradient_interp_all_stacked", async () => {
+    await newDoc(250, 250);
+    const methods = ["perceptual", "linear", "classic", "smooth", "stripes"];
+    for (let i = 0; i < methods.length; i++) {
+        await makeShape(gradientLayer(methods[i]), rect(0, i * 50, 250, i * 50 + 50)); await rename(methods[i]);
+    }
+});
+
+// ==========================================================
+// shape/ — shapes filled or stroked with the new fill options (vscg / vstk)
+// ==========================================================
+await testCase("shape/gradient_fill_perceptual", async () => {
+    await newDoc(); await makeShape(gradientLayer("perceptual", "linear", null, 45), ellipse(20, 20, 180, 180));
+});
+await testCase("shape/gradient_fill_stripes", async () => {
+    await newDoc();
+    await makeShape(gradientLayer("stripes", "linear", gradient("Flag", [stop(rgb(0, 80, 200), 0), stop(rgb(255, 255, 255), 2048), stop(rgb(220, 0, 0), 4096)])),
+        rect(20, 40, 180, 160));
+});
+await testCase("shape/pattern_fill_angle", async () => {
+    await newDoc(); await makeShape(patternLayer(30), ellipse(20, 20, 180, 180));
+});
+const strokeStyle = (width, content) => ({ strokeStyle: { _obj: "strokeStyle", strokeStyleVersion: 2, strokeEnabled: true, fillEnabled: true,
+    strokeStyleLineWidth: px(width), strokeStyleLineAlignment: en("strokeStyleLineAlignment", "strokeStyleAlignCenter"), strokeStyleContent: content } });
+await testCase("shape/stroke_gradient_perceptual", async () => {
+    await newDoc(); await makeShape(solid(245, 245, 245), rect(30, 30, 170, 170), strokeStyle(14, gradientLayer("perceptual")));
+});
+await testCase("shape/stroke_pattern_angle", async () => {
+    await newDoc(); await makeShape(solid(255, 255, 255), ellipse(30, 30, 170, 170), strokeStyle(20, patternLayer(45, 50)));
+});
+
+// ==========================================================
+// effect/ — interpolation method and pattern angle inside layer effects (lfx2)
+// ==========================================================
+const gradientOverlay = (method, type) => ({ gradientFill: { _obj: "gradientFill", enabled: true, mode: en("blendMode", "normal"), opacity: pc(100),
+    gradient: RED_BLUE(), angle: ang(90), type: en("gradientType", type || "linear"), reverse: false, align: true, scale: pc(100),
+    gradientsInterpolationMethod: interp(method) } });
+for (const m of ["linear", "classic", "smooth", "stripes"]) {
+    await testCase("effect/gradient_overlay_" + m, async () => {
+        await newDoc(); await makeShape(solid(128, 128, 128), rect(30, 30, 170, 170)); await setEffects(gradientOverlay(m));
+    });
+}
+await testCase("effect/gradient_overlay_perceptual_radial", async () => {
+    await newDoc(); await makeShape(solid(128, 128, 128), ellipse(30, 30, 170, 170)); await setEffects(gradientOverlay("perceptual", "radial"));
+});
+await testCase("effect/pattern_overlay_angle", async () => {
+    await newDoc(); await makeShape(solid(128, 128, 128), rect(30, 30, 170, 170));
+    await setEffects({ patternFill: { _obj: "patternFill", enabled: true, mode: en("blendMode", "normal"), opacity: pc(100),
+        pattern: { _obj: "pattern", name: PATTERN }, angle: ang(30), scale: pc(100), align: true,
+        phase: { _obj: "paint", horizontal: 0, vertical: 0 } } });
+});
+await testCase("effect/stroke_pattern_angle", async () => {
+    await newDoc(); await makeShape(solid(240, 240, 240), ellipse(40, 40, 160, 160));
+    await setEffects({ frameFX: { _obj: "frameFX", enabled: true, style: en("frameStyle", "outsetFrame"), paintType: en("frameFill", "pattern"),
+        mode: en("blendMode", "normal"), opacity: pc(100), size: px(16), pattern: { _obj: "pattern", name: PATTERN }, angle: ang(45), scale: pc(100),
+        linked: true, phase: { _obj: "paint", horizontal: 0, vertical: 0 } } });
+});
+await testCase("effect/stroke_gradient_stripes", async () => {
+    await newDoc(); await makeShape(solid(240, 240, 240), rect(40, 40, 160, 160));
+    await setEffects({ frameFX: { _obj: "frameFX", enabled: true, style: en("frameStyle", "insetFrame"), paintType: en("frameFill", "gradientFill"),
+        mode: en("blendMode", "normal"), opacity: pc(100), size: px(16), gradient: RED_BLUE(), angle: ang(45), type: en("gradientType", "linear"),
+        reverse: false, scale: pc(100), align: true, gradientsInterpolationMethod: interp("stripes") } });
+});
+
+// ==========================================================
+// text/ — list variations
+// ==========================================================
+await testCase("text/list_bullet_three_tiers", async () => {
+    await newDoc(300, 220);
+    await makeText([{ text: "Food", list: BULLET, tier: 0 }, { text: "Fruit", list: BULLET, tier: 1 }, { text: "Apples", list: BULLET, tier: 2 },
+        { text: "Pears", list: BULLET, tier: 2 }, { text: "Bread", list: BULLET, tier: 1 }], 10, 20, 20);
+    return await listNote();
+});
+await testCase("text/list_numbered_nested_alpha", async () => {
+    await newDoc(300, 220);
+    await makeText([{ text: "Plan", list: NUM, tier: 0 }, { text: "Draft", list: ALPHA, tier: 1 }, { text: "Review", list: ALPHA, tier: 1 },
+        { text: "Build", list: NUM, tier: 0 }, { text: "Ship", list: NUM, tier: 0 }], 10, 20, 20);
+    return await listNote();
+});
+await testCase("text/list_bullet_bold_font", async () => {
+    await newDoc(300, 200);
+    await makeText(["Apples", "Pears", "Plums"].map((t) => ({ text: t, list: BULLET, font: "Roboto-Bold" })), 15, 30);
+    return await listNote();
+});
+await testCase("text/list_bullet_colored", async () => {
+    await newDoc(300, 200);
+    await makeText([{ text: "Red", list: BULLET, color: rgb(220, 0, 0) }, { text: "Green", list: BULLET, color: rgb(0, 150, 0) },
+        { text: "Blue", list: BULLET, color: rgb(0, 0, 220) }], 15, 30);
+    return await listNote();
+});
+await testCase("text/list_numbered_mixed_fonts", async () => {
+    await newDoc(300, 200);
+    await makeText([{ text: "Regular", list: NUM }, { text: "Bold", list: NUM, font: "Roboto-Bold" }, { text: "Italic", list: NUM, font: "Roboto-Italic" }], 15, 30);
+    return await listNote();
+});
+await testCase("text/list_bullet_paragraph_box", async () => {
+    await newDoc(300, 240);
+    await makeText([{ text: "A first item long enough to wrap onto a second line", list: BULLET },
+        { text: "A second item that also wraps inside the box", list: BULLET }, { text: "Short", list: BULLET }], 8, 8, 18, [250, 220]);
+    return await listNote();
+});
+await testCase("text/list_numbered_paragraph_box", async () => {
+    await newDoc(300, 240);
+    await makeText([{ text: "Measure the flour and sugar into a bowl", list: NUM }, { text: "Stir until everything is combined", list: NUM },
+        { text: "Bake", list: NUM }], 8, 8, 18, [250, 220]);
+    return await listNote();
+});
+await testCase("text/list_numbered_long", async () => {
+    await newDoc(300, 400);
+    const items = []; for (let i = 1; i <= 12; i++) items.push({ text: "Item " + i, list: NUM });
+    await makeText(items, 10, 8, 20);
+    return (await getLayer()).textKey.paragraphStyleRange.length;
+});
+await testCase("text/list_bullet_centered", async () => {
+    await newDoc(300, 200);
+    await makeText(["One", "Two", "Three"].map((t) => ({ text: t, list: BULLET, align: "center" })), 50, 30);
+    return await listNote();
+});
+await testCase("text/list_bullet_with_effect", async () => {
+    await newDoc(300, 200);
+    await makeText(["Apples", "Pears", "Plums"].map((t) => ({ text: t, list: BULLET })), 15, 30);
+    await setEffects({ dropShadow: { _obj: "dropShadow", enabled: true, mode: en("blendMode", "multiply"), color: rgb(0, 0, 0),
+        opacity: pc(60), useGlobalAngle: false, localLightingAngle: ang(120), distance: px(3), chokeMatte: px(0), blur: px(3) } });
+});
+await testCase("text/list_two_layers", async () => {
+    await newDoc(400, 200);
+    await makeText(["Apples", "Pears"].map((t) => ({ text: t, list: BULLET })), 5, 30);
+    await makeText(["First", "Second"].map((t) => ({ text: t, list: NUM })), 55, 30);
+});
+
+// ==========================================================
+// document/ — artboard backgrounds (artb artboardBackgroundType) and frames
+// ==========================================================
+const bgTypes = { artboard_bg_white: [1], artboard_bg_black: [2], artboard_bg_transparent: [3], artboard_bg_custom_color: [4, rgb(30, 60, 90)] };
+for (const name in bgTypes) {
+    await testCase("document/" + name, async () => {
+        await newDoc(300, 200);
+        await makeArtboard("Artboard", 0, 0, 300, 200);
+        await setArtboardBackground(0, 0, 300, 200, bgTypes[name][0], bgTypes[name][1]);
+        const note = (await getLayer()).artboard.artboardBackgroundType;
+        await makeShape(solid(255, 160, 0), ellipse(100, 50, 200, 150));
+        return note;
+    });
+}
+await testCase("document/artboards_grid_four", async () => {
+    await newDoc(450, 450);
+    const colors = [[230, 60, 60], [60, 180, 60], [60, 90, 230], [230, 190, 40]];
+    for (let i = 0; i < 4; i++) {
+        const l = (i % 2) * 250, t = Math.floor(i / 2) * 250;
+        await makeArtboard("Board " + (i + 1), l, t, l + 200, t + 200);
+        await makeShape(solid(colors[i][0], colors[i][1], colors[i][2]), rect(l + 50, t + 50, l + 150, t + 150));
+    }
+    return app.activeDocument.layers.length;
+});
+await testCase("document/artboard_with_text_and_adjustment", async () => {
+    await newDoc(300, 200);
+    await makeArtboard("Card", 0, 0, 300, 200);
+    await makeGradientFill("perceptual");
+    await makeText([{ text: "Card", color: rgb(255, 255, 255) }], 35, 55, 40);
+    await grain(40, 30, 50, 8);
+});
+await testCase("document/artboard_different_backgrounds", async () => {
+    await newDoc(500, 200);
+    await makeArtboard("Dark", 0, 0, 200, 200); await setArtboardBackground(0, 0, 200, 200, 2);
+    await makeArtboard("Clear", 300, 0, 500, 200); await setArtboardBackground(300, 0, 500, 200, 3);
+});
+await testCase("document/frame_inside_artboard", async () => {
+    await newDoc(300, 200);
+    await makeArtboard("Layout", 0, 0, 300, 200);
+    await makeFrame(1, 20, 20, 140, 180); await makeFrame(2, 160, 20, 280, 180);
+    return app.activeDocument.layers.length;
+});
+await testCase("document/frame_overlapping_canvas_edge", async () => {
+    await newDoc(); await makeFrame(1, -50, -50, 100, 100); await makeFrame(2, 120, 120, 260, 260);
+});
+await testCase("document/frame_hidden", async () => {
+    await newDoc(); await makeFrame(1, 20, 20, 180, 180); await play({ _obj: "hide", _target: TARGET });
+});
+
+// ==========================================================
+// psb/ — more Large Document Format variations
+// ==========================================================
+const PSB = "largeDocumentFormat";
+await testCase("psb/cmyk", async () => {
+    await newDoc(200, 200, { mode: constants.NewDocumentMode.CMYK });
+    await makeShape(solid(0, 160, 220), ellipse(40, 40, 160, 160));
+}, PSB);
+await testCase("psb/lab", async () => {
+    await newDoc(200, 200, { mode: constants.NewDocumentMode.LAB });
+    await makeShape(solid(220, 60, 60), rect(40, 40, 160, 160));
+}, PSB);
+await testCase("psb/depth_32bit", async () => {
+    await newDoc(200, 200, { depth: 32 });
+    await makeShape(solid(60, 200, 90), ellipse(40, 40, 160, 160));
+}, PSB);
+await testCase("psb/tall_40000", async () => {
+    await newDoc(16, 40000);
+    await makeShape(solid(0, 0, 255), rect(0, 39000, 16, 40000)); await rename("Bottom Edge");
+}, PSB);
+await testCase("psb/artboards", async () => {
+    await newDoc(500, 200);
+    await makeArtboard("One", 0, 0, 200, 200); await makeShape(solid(255, 80, 80), rect(40, 40, 160, 160));
+    await makeArtboard("Two", 300, 0, 500, 200); await makeShape(solid(80, 80, 255), ellipse(340, 40, 460, 160));
+}, PSB);
+await testCase("psb/text_list", async () => {
+    await newDoc(300, 200);
+    await makeText(["Apples", "Pears", "Plums"].map((t) => ({ text: t, list: NUM })), 15, 30);
+}, PSB);
+await testCase("psb/smart_object", async () => {
+    await newDoc();
+    await makeShape(solid(255, 140, 0), ellipse(40, 40, 160, 160));
+    await play({ _obj: "newPlacedLayer" });
+    return (await getLayer()).layerKind;
+}, PSB);
+await testCase("psb/layer_mask", async () => {
+    await newDoc();
+    await makeGradientFill("perceptual");
+    await app.activeDocument.selection.selectEllipse({ top: 40, left: 40, bottom: 160, right: 160 });
+    await play({ _obj: "delete", _target: [{ _ref: "channel", _enum: "channel", _value: "mask" }] }).catch(() => {});
+    await play({ _obj: "make", new: { _class: "channel" }, at: { _ref: "channel", _enum: "channel", _value: "mask" }, using: en("userMaskEnabled", "revealSelection") });
+    return (await getLayer()).hasUserMask;
+}, PSB);
+await testCase("psb/group_nested", async () => {
+    const d = await newDoc();
+    await makeShape(solid(255, 0, 0), rect(20, 20, 100, 100));
+    const inner = await d.createLayerGroup({ name: "Inner", fromLayers: [d.activeLayers[0]] });
+    await d.createLayerGroup({ name: "Outer", fromLayers: [inner] });
+    return d.layers.length;
+}, PSB);
+await testCase("psb/many_layers", async () => {
+    await newDoc(240, 240);
+    for (let i = 0; i < 36; i++) {
+        const x = (i % 6) * 40, y = Math.floor(i / 6) * 40;
+        await makeShape(solid((i * 37) % 256, (i * 71) % 256, (i * 113) % 256), rect(x + 4, y + 4, x + 36, y + 36));
+    }
+    return app.activeDocument.layers.length;
+}, PSB);
+await testCase("psb/clarity_and_grain", async () => {
+    await newDoc(); await tonalBase(); await clarity(50, 20); await grain(40, 30, 50, 9);
+}, PSB);
+await testCase("psb/pattern_fill", async () => { await newDoc(); await makeFill(patternLayer(30)); }, PSB);
+
+// Remove the temporary pattern from Photoshop's pattern presets again
+try { await play({ _obj: "delete", _target: [{ _ref: "pattern", _name: PATTERN }] }); results["(pattern cleanup)"] = "deleted"; }
+catch (e) { results["(pattern cleanup)"] = "not deleted: " + e.message; }
+
+await flush(true);

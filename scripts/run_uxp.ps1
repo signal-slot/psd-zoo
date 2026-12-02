@@ -7,9 +7,12 @@
 #
 # Usage:
 #   powershell -ExecutionPolicy Bypass -File run_uxp.ps1 -Script gen_modern1.psjs
+#   powershell -ExecutionPolicy Bypass -File run_uxp.ps1 -Script gen_modern1.psjs -Only fill/gradient_interp_smooth
+#   powershell -ExecutionPolicy Bypass -File run_uxp.ps1 -Script gen_modern2.psjs -Only 'text/list_*'
 
 param(
     [Parameter(Mandatory = $true)][string]$Script,
+    [string]$Only = '',   # run a single case, or several with a * wildcard
     [string]$Photoshop = 'C:\Program Files\Adobe\Adobe Photoshop 2026\Photoshop.exe',
     [int]$TimeoutSec = 300
 )
@@ -22,7 +25,7 @@ $result = Join-Path $PSScriptRoot ([IO.Path]::GetFileNameWithoutExtension($Scrip
 # UXP scripts cannot discover their own location, so substitute the repository path into a temporary copy.
 $tmp = Join-Path $env:TEMP ("psd-zoo-" + [IO.Path]::GetFileName($Script))
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-[IO.File]::WriteAllText($tmp, [IO.File]::ReadAllText($scriptPath).Replace('__PSD_ZOO_BASE__', $base), $utf8)
+[IO.File]::WriteAllText($tmp, [IO.File]::ReadAllText($scriptPath).Replace('__PSD_ZOO_BASE__', $base).Replace('__PSD_ZOO_ONLY__', $Only), $utf8)
 
 # Error dialogs raised by failed commands would block the script; dismiss the ones that only offer OK.
 Add-Type @'
@@ -69,5 +72,10 @@ if (-not $done) { Write-Host "ERROR: Timed out waiting for $result" -ForegroundC
 $json = Get-Content $result -Raw | ConvertFrom-Json
 foreach ($p in $json.results.PSObject.Properties) {
     if ("$($p.Value)" -like 'FAIL*') { Write-Host "  $($p.Name): $($p.Value)" -ForegroundColor Red }
+    elseif ($Only) {
+        # Single-case runs print what Photoshop reports back for the layer, for checking by eye
+        $note = if ($null -ne $p.Value.note) { $p.Value.note | ConvertTo-Json -Depth 8 -Compress } else { $p.Value }
+        Write-Host "  $($p.Name): $note"
+    }
 }
 Write-Host "Result: $($json.ok) ok, $($json.fail) fail" -ForegroundColor Green
