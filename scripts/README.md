@@ -22,6 +22,23 @@ powershell -ExecutionPolicy Bypass -File run_all.ps1
 powershell -ExecutionPolicy Bypass -File run_all.ps1 -Script gen_batch3.jsx
 ```
 
+## UXP Scripts (.psjs)
+
+Newer test cases are written as UXP scripts, where descriptors are plain JSON passed to `batchPlay`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File run_uxp.ps1 -Script gen_modern1.psjs
+```
+
+`run_uxp.ps1` substitutes the repository path into a temporary copy of the script, opens it in Photoshop, and waits for `<script>.result.json`, which lists every case as ok or failed.
+
+Photoshop asks for confirmation each time a script file is opened from outside. To run unattended, add the line `WarnRunningScripts 0` to `PSUserConfig.txt` in the Photoshop settings folder (`%APPDATA%\Adobe\Adobe Photoshop 2026\Adobe Photoshop 2026 Settings`) and restart Photoshop. Note that this disables the warning for every script file opened that way.
+
+| Script | Description |
+|--------|-------------|
+| `gen_modern1.psjs` | Gradient interpolation methods, Clarity & Dehaze, Grain, Color Lookup, lists, frames, multiple artboards, PSB files |
+| `run_uxp.ps1` | PowerShell runner for UXP scripts |
+
 ## Scripts
 
 | Script | Description |

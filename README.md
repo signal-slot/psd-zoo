@@ -4,29 +4,32 @@ A comprehensive collection of PSD (Adobe Photoshop) test files covering a wide r
 
 ## Overview
 
-457+ PSD files organized into 19 categories:
+371 PSD/PSB files organized into 20 categories:
 
 | Directory | Description | Files |
 |-----------|-------------|-------|
-| [adjustment/](adjustment/) | Adjustment layers | 38 |
-| [bevel/](bevel/) | Bevel & Emboss layer effects | 12 |
+| [adjustment/](adjustment/) | Adjustment layers | 26 |
+| [bevel/](bevel/) | Bevel & Emboss layer effects | 8 |
 | [blend_mode/](blend_mode/) | Layer blend modes | 28 |
 | [canvas/](canvas/) | Canvas sizes, orientations, and backgrounds | 15 |
 | [channel/](channel/) | Alpha and spot color channels | 4 |
-| [color_mode/](color_mode/) | Color modes and bit depths | 24 |
-| [document/](document/) | Document properties (resolution, guides, ICC profiles, etc.) | 22 |
-| [effect/](effect/) | Layer effects (shadows, glows, strokes, overlays, contours) | 59 |
-| [fill/](fill/) | Fill and gradient layers | 25 |
+| [color_mode/](color_mode/) | Color modes and bit depths | 16 |
+| [document/](document/) | Document properties (resolution, guides, ICC profiles, artboards, frames, etc.) | 24 |
+| [effect/](effect/) | Layer effects (shadows, glows, strokes, overlays, contours) | 29 |
+| [fill/](fill/) | Fill and gradient layers | 21 |
 | [filter/](filter/) | Filter effects | 9 |
-| [group/](group/) | Layer groups, nesting, and group effects | 22 |
-| [layer/](layer/) | Layer properties (opacity, fill opacity, blend-if, etc.) | 55 |
-| [layer_comp/](layer_comp/) | Layer compositions | 7 |
-| [mask/](mask/) | Layer masks, vector masks, compound masks | 23 |
+| [group/](group/) | Layer groups, nesting, and group effects | 17 |
+| [layer/](layer/) | Layer properties (opacity, fill opacity, blend-if, etc.) | 44 |
+| [layer_comp/](layer_comp/) | Layer compositions | 5 |
+| [mask/](mask/) | Layer masks, vector masks, compound masks | 18 |
 | [misc/](misc/) | Miscellaneous test files | 3 |
-| [shape/](shape/) | Shape layers, paths, and path operations | 22 |
-| [smart/](smart/) | Smart objects, smart filters, and filter blend | 13 |
-| [text/](text/) | Text layers and formatting | 58 |
+| [psb/](psb/) | Large Document Format (PSB) files | 7 |
+| [shape/](shape/) | Shape layers, paths, and path operations | 15 |
+| [smart/](smart/) | Smart objects, smart filters, and filter blend | 9 |
+| [text/](text/) | Text layers and formatting | 56 |
 | [text_warp/](text_warp/) | Text warp styles | 17 |
+
+The counts above are the files currently in the repository. The `gen_desc*.jsx` scripts describe about 120 further cases whose output has not been generated and committed yet.
 
 ## Features Covered
 
@@ -45,6 +48,7 @@ A comprehensive collection of PSD (Adobe Photoshop) test files covering a wide r
 - **Channels**: Alpha channels, spot color channels, saved selections
 - **Canvas**: Various sizes (1x1 to 4000x4000), resolutions (72-600 DPI), orientations
 - **Gradients**: Linear, Radial, Angle, Reflected, Diamond, 10-stop spectral, reverse/dither, offset position, transparency stops, custom scale, noise gradients (ClNs: RGB/HSB/Lab), HSBC/Lab color stops
+- **Modern Photoshop features** (generated with UXP): gradient interpolation methods (perceptual, linear, classic, smooth, stripes) in fill layers, gradient map, gradient overlay and gradient stroke; Clarity & Dehaze and Grain adjustment layers (Photoshop 2026); Color Lookup; bulleted, numbered, alphabetic and roman lists with nested tiers; frame layers (rectangle/ellipse); multiple artboards; PSB files including a 40000 px wide document that exceeds the PSD size limit
 - **Other**: Layer comps (visibility/position/appearance), guides, color tags, clipping masks (multi-layer), linked/embedded smart objects, artboards, ICC profiles (sRGB, Adobe RGB, ProPhoto RGB), blend-if (split/feathered), fill opacity, knockout (deep/shallow), layer transforms, group effects, pass-through vs normal group blend, advanced blending (blend interior, blend clipped, transparency shapes layer, layer mask hides effects), Grayscale/CMYK/Lab documents with effects
 
 ## Fonts
@@ -59,13 +63,13 @@ https://fonts.google.com/specimen/Roboto
 
 ## Regenerating PSD Files
 
-See [scripts/README.md](scripts/README.md) for instructions on regenerating PSD files using Adobe Photoshop's COM automation.
+See [scripts/README.md](scripts/README.md) for instructions on regenerating PSD files using Adobe Photoshop's COM automation (ExtendScript) or UXP scripts.
 
 ## Notes
 
 - Some scripts may produce failures for certain features depending on the Photoshop version
 - No Japanese text is used; emoji text is included
-- All files are saved in PSD format with layers and alpha channels preserved
+- All files are saved in PSD format (PSB in `psb/`) with layers and alpha channels preserved
 
 ## License
 
